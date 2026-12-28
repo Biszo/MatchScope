@@ -1,0 +1,9 @@
+{
+  "siteName": "MatchScope",
+  "announcement": "",
+  "leagues": ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1"],
+  "featuredMatch": "",
+  "homeAdvantage": 0.2,
+  "newsOrder": [],
+  "hiddenNews": []
+}

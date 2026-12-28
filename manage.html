@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MatchScope Control Center</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><div class="logo">MatchScope Control Center</div><a href="/">Open website →</a></header>
+<main>
+<div class="tag">SITE SETTINGS</div><h1>Control Center</h1>
+<p class="muted">Prepare website settings here. Download the settings file and replace config.json on GitHub to publish them.</p>
+<p class="notice">Changes on this page are a local draft until you publish the downloaded file.</p>
+<section class="card"><h2>Website settings</h2>
+<label class="field">Website name<input id="name" maxlength="40"></label>
+<label class="field">Homepage announcement<textarea id="announcement" rows="3" maxlength="500" placeholder="Leave empty to hide the announcement"></textarea></label>
+</section>
+<section class="card"><h2>Visible leagues</h2><div id="leagues"></div><small>Select at least one league. The first selected league in the list opens by default.</small></section>
+<section class="card"><h2>Prediction settings</h2>
+<label class="field">Home advantage adjustment <output id="advValue"></output><input id="adv" type="range" min="0" max="0.6" step="0.05"></label>
+<small>Higher values give the home team more weight in the estimate.</small>
+</section>
+<section class="card"><h2>Featured match &amp; news</h2>
+<label class="field">Competition to browse<select id="league"></select></label>
+<label class="field">Featured match<select id="match"><option value="">Automatic</option></select></label>
+<small>The chosen match appears first when its competition feed includes it. Other matches are shown automatically.</small>
+<div class="toolbar"><button id="reload">Refresh choices</button><small id="feedStatus"></small></div>
+<h3>News selection</h3><p class="muted">Pin stories to the top or hide individual stories from the public news feed.</p>
+<div id="news"></div>
+</section>
+<section class="card"><h2>Publish settings</h2>
+<div class="actions"><button id="download" class="primary">Download config.json</button><button id="reset">Reload published settings</button></div>
+<p id="message" class="muted" role="status"></p>
+</section>
+</main>
+<script src="/shared.js"></script><script src="/manage.js"></script>
+</body></html>
