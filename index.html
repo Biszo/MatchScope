@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MatchScope</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c121a;color:#eef4fa;font-family:Arial,sans-serif}
+header{padding:20px 5%;background:#151f2b;border-bottom:1px solid #293746;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
+.logo{font-size:27px;font-weight:bold;letter-spacing:-1px}
+.green{color:#a5ef60}
+nav,.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,input{background:#192532;color:#eef4fa;border:1px solid #344456;border-radius:9px;padding:10px 14px;font:inherit}
+button{cursor:pointer}
+button:hover,.active{color:#a5ef60;border-color:#a5ef60}
+main{max-width:1200px;margin:auto;padding:30px 5%}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-2px;margin:12px 0}
+h2{margin-top:30px}
+small,.muted{color:#9aabbd}
+.tag{color:#a5ef60;font-weight:bold;font-size:11px;letter-spacing:2px}
+.toolbar{margin:22px 0}
+.card{background:#151f2b;border:1px solid #293746;border-radius:16px;padding:20px;margin-bottom:14px}
+.featured{background:radial-gradient(ellipse at top,#294936,#172721 70%);border-color:#405b40}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px}
+.teams{display:flex;align-items:center;justify-content:space-around;text-align:center;gap:12px;margin:22px 0}
+.team{display:grid;justify-items:center;gap:8px;font-weight:bold}
+.crest{width:55px;height:55px;object-fit:contain}
+.bar{display:flex;height:9px;border-radius:8px;overflow:hidden;margin:12px 0}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #293746}
+.row img{width:28px;height:28px;object-fit:contain}
+.row strong{flex:1}
+.news{width:100%;height:160px;object-fit:cover;border-radius:10px}
+a{color:#a5ef60}
+dialog{background:#151f2b;color:#eef4fa;border:1px solid #344456;border-radius:16px;width:min(500px,94vw);max-height:85vh;padding:22px}
+dialog::backdrop{background:#0009}
+#close{float:right}
+footer{padding:24px 5%;color:#9aabbd;border-top:1px solid #293746}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Match<span class="green">Scope</span></div>
+  <nav>
+    <button class="active" data-page="Overview">Overview</button>
+    <button data-page="Fixtures">Fixtures</button>
+    <button data-page="Standings">Standings</button>
+    <button data-page="News">News & players</button>
+  </nav>
+</header>
+<main>
+  <div class="tag">FOOTBALL INTELLIGENCE</div>
+  <h1 id="title">Match overview</h1>
+  <p class="muted">Football predictions, fixtures and player updates.</p>
+  <div class="toolbar">
+    <select id="league">
+      <option value="eng.1">Premier League</option>
+      <option value="esp.1">LaLiga</option>
+      <option value="ita.1">Serie A</option>
+      <option value="ger.1">Bundesliga</option>
+      <option value="fra.1">Ligue 1</option>
+    </select>
+    <input id="date" type="date" hidden>
+    <button id="refresh">Refresh</button>
+    <small id="status">Loading...</small>
+  </div>
+  <div id="content"></div>
+</main>
+<dialog id="modal">
+  <button id="close">Close</button>
+  <h2 id="modalTitle">Team squad</h2>
+  <div id="players"></div>
+</dialog>
+<footer>MatchScope · ESPN sports data · Predictions are estimates.</footer>
+<script>
+const $ = id => document.getElementById(id);
+let page = "Overview", table = [], request = 0;
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if(text !== undefined) node.textContent = text;
+  if(cls) node.className = cls;
+  return node;
+}
+
+async function data(kind, extra = {}) {
+  const q = new URLSearchParams({
+    league:$("league").value, kind, ...extra
+  });
+  const r = await fetch("/api/data?" + q);
+  if(!r.ok) throw Error("Feed unavailable");
+  return r.json();
+}
+
+function stat(row, name) {
+  return Number(row?.stats?.find(s=>s.name===name)?.value || 0);
+}
+
+function strength(team) {
+  const row = table.find(r=>r.team?.id===team?.id);
+  const games = stat(row,"gamesPlayed");
+  return games ? (stat(row,"points")+3)/(games*3+6) : null;
+}
+
+function predict(home,away) {
+  const h = strength(home), a = strength(away);
+  if(h===null || a===null) return null;
+  const diff = (h-a)*2+0.2;
+  const draw = Math.round(28*Math.exp(-Math.abs(diff)*0.65));
+  const win = Math.round((100-draw)/(1+Math.exp(-diff*2)));
+  return [win,draw,100-win-draw];
+}
+
+function crest(team) {
+  const src = team?.logo || team?.logos?.[0]?.href;
+  if(!src) return el("span",team?.abbreviation || "");
+  const img = el("img",undefined,"crest");
+  img.src = src;
+  img.alt = "";
+  return img;
+}
+
+async function squad(id) {
+  $("modalTitle").textContent = "Team squad";
+  $("players").replaceChildren(el("p","Loading..."));
+  if(!$("modal").open) $("modal").showModal();
+  try {
+    const d = await data("roster",{team:id});
+    $("modalTitle").textContent = d.team?.displayName || "Team squad";
+    $("players").replaceChildren();
+    for(const p of d.athletes || []) {
+      const row = el("div",undefined,"row");
+      row.append(el("strong",p.displayName),
+        el("small",p.position?.displayName || "Player"));
+      $("players").append(row);
+    }
+    if(!d.athletes?.length) $("players").append(el("p","No squad data available."));
+  } catch {
+    $("players").replaceChildren(el("p","Could not load squad."));
+  }
+}
+
+function teamButton(team) {
+  const b = el("button",team.displayName+" squad");
+  b.onclick = ()=>squad(team.id);
+  return b;
+}
+
+function matchCard(match, featured=false) {
+  const c = match.competitions?.[0]?.competitors || [];
+  const home = c.find(t=>t.homeAway==="home")?.team;
+  const away = c.find(t=>t.homeAway==="away")?.team;
+  if(!home || !away) return el("div","Match unavailable");
+  const card = el("article",undefined,"card"+(featured?" featured":""));
+  card.append(el("div",featured?"FEATURED PREDICTION":"MATCH","tag"));
+  card.append(el("p",new Date(match.date).toLocaleString(),"muted"));
+  const teams = el("div",undefined,"teams");
+  for(const t of [home,away]) {
+    const box = el("div",undefined,"team");
+    box.append(crest(t),el("span",t.displayName));
+    teams.append(box);
+    if(t===home) teams.append(el("span","VS","muted"));
+  }
+  card.append(teams);
+  if(match.status?.type?.state==="pre") {
+    const p = predict(home,away);
+    if(p) {
+      card.append(el("b","Result probabilities"));
+      const bar = el("div",undefined,"bar");
+      p.forEach((n,i)=>{
+        const part = el("div");
+        part.style.width = n+"%";
+        part.style.background = ["#a5ef60","#8293a8","#70b9ff"][i];
+        bar.append(part);
+      });
+      card.append(bar,el("small","Home "+p[0]+"% · Draw "+p[1]+"% · Away "+p[2]+"%"));
+    } else card.append(el("small","Prediction unavailable"));
+  } else {
+    const h = c.find(t=>t.homeAway==="home");
+    const a = c.find(t=>t.homeAway==="away");
+    card.append(el("h3",(h?.score ?? "–")+" : "+(a?.score ?? "–")),
+      el("small",match.status?.type?.shortDetail || "Result"));
+  }
+  const buttons = el("div",undefined,"toolbar");
+  buttons.append(teamButton(home),teamButton(away));
+  card.append(buttons);
+  return card;
+}
+
+function showNews(articles) {
+  $("content").append(el("h2","Latest updates"));
+  const grid = el("div",undefined,"grid");
+  for(const a of articles.slice(0,12)) {
+    const card = el("article",undefined,"card");
+    if(a.images?.[0]?.url) {
+      const img = el("img",undefined,"news");
+      img.src = a.images[0].url;
+      img.alt = "";
+      card.append(img);
+    }
+    card.append(el("h3",a.headline),el("p",a.description || "","muted"));
+    const url = a.links?.web?.href;
+    if(url?.startsWith("https://")) {
+      const link = el("a","Read story →");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      card.append(link);
+    }
+    grid.append(card);
+  }
+  if(!articles.length) grid.append(el("p","No news available."));
+  $("content").append(grid);
+}
+
+async function load() {
+  const current = ++request;
+  $("status").textContent = "Updating...";
+  try {
+    const kinds = page==="Overview" ? ["standings","scoreboard","news"] :
+      page==="Fixtures" ? ["standings","scoreboard"] :
+      page==="Standings" ? ["standings"] : ["news"];
+    const extra = page==="Fixtures" ? {date:$("date").value.replaceAll("-","")} : {};
+    const results = await Promise.all(kinds.map(k=>data(k,k==="scoreboard"?extra:{})));
+    if(current!==request) return;
+    const feeds = Object.fromEntries(kinds.map((k,i)=>[k,results[i]]));
+    table = (feeds.standings?.children || []).flatMap(g=>g.standings?.entries || []);
+    $("content").replaceChildren();
+    if(feeds.scoreboard) {
+      const matches = feeds.scoreboard.events || [];
+      const first = page==="Overview" ? matches.find(m=>m.status?.type?.state==="pre") : null;
+      if(first) $("content").append(matchCard(first,true));
+      $("content").append(el("h2","Match schedule"));
+      const grid = el("div",undefined,"grid");
+      matches.filter(m=>m!==first).forEach(m=>grid.append(matchCard(m)));
+      if(!matches.length) grid.append(el("p","No matches found for this date."));
+      $("content").append(grid);
+    }
+    if(page==="Standings") {
+      const card = el("div",undefined,"card");
+      [...table].sort((a,b)=>stat(b,"points")-stat(a,"points")).forEach((r,i)=>{
+        const row = el("div",undefined,"row");
+        row.append(el("span",i+1),crest(r.team),el("strong",r.team.displayName),
+          el("span",stat(r,"points")+" pts"),teamButton(r.team));
+        card.append(row);
+      });
+      $("content").append(card);
+    }
+    if(feeds.news) showNews(feeds.news.articles || []);
+    $("status").textContent = "Updated "+new Date().toLocaleTimeString();
+  } catch {
+    if(current!==request) return;
+    $("status").textContent = "Feed unavailable";
+    $("content").replaceChildren(el("div","Could not load sports data. Try Refresh.","card"));
+  }
+}
+
+document.querySelectorAll("[data-page]").forEach(b=>{
+  b.onclick=()=>{
+    page=b.dataset.page;
+    document.querySelectorAll("[data-page]").forEach(x=>x.classList.toggle("active",x===b));
+    $("title").textContent=page==="Overview"?"Match overview":page;
+    $("date").hidden=page!=="Fixtures";
+    load();
+  };
+});
+const now = new Date();
+$("date").value = now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+$("date").onchange=load;
+$("league").onchange=load;
+$("refresh").onclick=load;
+$("close").onclick=()=>$("modal").close();
+setInterval(()=>{if(!document.hidden && !$("modal").open) load()},60000);
+load();
+</script>
+</body>
+</html>
